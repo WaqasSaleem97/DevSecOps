@@ -178,7 +178,7 @@ git remote -v
 
 ## Task 4: Add the CI job and pre-commit hook
 
-1. Add only the `gitleaks` block from [the complete CI example](examples/secure.gitlab-ci.yml) to the version that includes the cache. Leave `allow_failure` off for one classroom trial so the known baseline findings stop the build. The GitLab runner checks out the repository automatically. The empty `entrypoint` lets the runner run a shell, `GIT_DEPTH: '0'` makes fetched history available, and the default blocking outcome is a nonzero scan exit.
+1. Add only the `gitleaks` block from [the complete CI example](examples/secure.gitlab-ci.yml) to the version that includes the cache. Remove its `allow_failure: true` line for this trial so the known baseline findings stop the build. The GitLab runner checks out the repository automatically. The empty `entrypoint` lets the runner run a shell, `GIT_DEPTH: '0'` makes fetched history available, and the default blocking outcome is a nonzero scan exit.
 2. Commit to your private project and inspect the Gitleaks job and blocked build. In Task 5 you will explicitly choose observation mode for the deliberately noisy repository. Keep local synthetic fixtures out of the private remote as well.
 3. Open a disposable clone of your local work for the hook exercise. The starting commit has existing history findings, so the hook checks **only what you stage** rather than scanning all history on every commit.
 
@@ -242,7 +242,12 @@ git remote -v
 
 ## Task 6: Add njsscan and Semgrep
 
-1. Add the `njsscan` job from [the complete CI example](examples/secure.gitlab-ci.yml). It uses a Python container, installs a pinned njsscan, and records JSON. Compare a default scan with `njsscan --exit-warning --json -o njsscan-report.json .` in a successive run. On the course baseline, look for `node_md5` as a warning. Check the tool's own exit and the GitLab job's independent `allow_failure` setting. An execution error is different from a successful scan with zero findings.
+1. Add the `njsscan` job from [the complete CI example](examples/secure.gitlab-ci.yml). It uses a Python container, installs a pinned njsscan, and records JSON. Remove `--exit-warning` on the first run, then restore it on the second, as shown below. On the course baseline, look for `node_md5` as a warning. Check the tool's own exit and GitLab's independent `allow_failure` setting. An execution error is different from a successful scan with zero findings.
+
+   ```bash
+   njsscan --json -o njsscan-report.json .
+   njsscan --exit-warning --json -o njsscan-report.json .
+   ```
 2. Add the `semgrep` job in the same `test` stage. The recording uses `SEMGREP_RULES: p/javascript` and `semgrep ci`. The lab supplies `semgrep scan --config p/javascript --error` for a no-account Community Edition run. A rule match makes `--error` return nonzero. Check rule IDs, severity, number of files scanned/skipped, and finding counts. Keep captures at the summary/settings level, without flagged source or values.
 3. Copy the final example, validate, commit, and inspect the pipeline graph:
 

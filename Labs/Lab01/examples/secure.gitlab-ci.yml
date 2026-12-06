@@ -68,7 +68,7 @@ njsscan:
   before_script:
     - python -m pip install --no-cache-dir 'njsscan==1.0.2'
   script:
-    - njsscan --json -o njsscan-report.json .
+    - njsscan --exit-warning --json -o njsscan-report.json .
   artifacts:
     when: always
     expire_in: 1 day
