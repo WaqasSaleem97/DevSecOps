@@ -1,0 +1,6 @@
+rules:
+  - id: lab-weak-md5
+    languages: [javascript]
+    severity: WARNING
+    message: Use a modern hash for the lab's build-label digest.
+    pattern: $CRYPTO.createHash('md5')

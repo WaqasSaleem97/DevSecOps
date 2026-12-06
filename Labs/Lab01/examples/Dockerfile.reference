@@ -1,0 +1,2 @@
+FROM bkimminich/juice-shop:v14.5.1
+LABEL org.opencontainers.image.description="Prebuilt Juice Shop reference for the isolated scanning lab"

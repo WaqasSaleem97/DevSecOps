@@ -1,0 +1,11 @@
+title = 'Application scanning lab: default rules plus one synthetic marker'
+
+[extend]
+useDefault = true
+
+# The DEMO_ONLY prefix is assigned solely by this class. No service accepts it.
+[[rules]]
+id = 'devsecops-lab-marker'
+description = 'Synthetic DevSecOps classroom marker'
+regex = '''DEMO_ONLY_[A-Z0-9]{12}'''
+keywords = ['DEMO_ONLY_']

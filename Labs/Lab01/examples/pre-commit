@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+project_root=$(git rev-parse --show-toplevel)
+image='ghcr.io/gitleaks/gitleaks:v8.24.2'
+
+exec docker run --rm \
+  --user "$(id -u):$(id -g)" \
+  --network none \
+  --mount "type=bind,source=$project_root,target=/repo,readonly" \
+  --workdir /repo \
+  "$image" git --pre-commit --staged --redact=100 /repo
