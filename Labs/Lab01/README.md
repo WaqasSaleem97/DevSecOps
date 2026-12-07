@@ -140,18 +140,40 @@ cd juice-shop
 docker pull ghcr.io/gitleaks/gitleaks:v8.24.2
 ```
 
-### 3.2 Scan the mounted repository
+### 3.2 Run the basic scan
 
-Pass your absolute project path to Docker. The container sees the checkout under `/path`:
+From inside `juice-shop`, set the checkout path once. Docker mounts it read-only at `/path`. Run the basic scan first:
 
 ```bash
 export PATH_TO_HOST_FOLDER="$PWD"
 docker run --rm --user "$(id -u):$(id -g)" \
   -v "$PATH_TO_HOST_FOLDER:/path:ro" \
+  ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path
+```
+
+**Check:** look for the findings count. This scans Git history, so deleting a value from the current file does not remove it from earlier commits. Your count may differ from the recording.
+
+### 3.3 Compare the lecture's verbose output
+
+In the same terminal, the lecture adds `--verbose` to show details for each finding, such as the rule ID, file, and line number:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PATH_TO_HOST_FOLDER:/path:ro" \
+  ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --verbose
+```
+
+**Lecture comparison only:** this form can also print the matched secret itself. Do not run it on the course clone or any repository that may contain real credentials. Use redaction in the next step.
+
+### 3.4 Hide matched secret values
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PATH_TO_HOST_FOLDER:/path:ro" \
   ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --redact=100
 ```
 
-**Check:** note the number of findings. Like the recording, this scan looks at Git history, so removing a value from the current file does not remove it from old commits. Your count may differ from the demonstration because the course history and scanner rules changed.
+`--redact=100` tells [Gitleaks](https://github.com/gitleaks/gitleaks#usage) to mask **100% of each detected secret** in its output. It does not change what the scan detects or remove any secret from Git history. For detailed output without the matched values, use `--verbose --redact=100` together.
 
 **Screenshot Required:** Local Gitleaks summary showing the count, not any secret values.
 
