@@ -250,17 +250,19 @@ gitleaks:
 
 **Commit:** `Keep Gitleaks findings visible without blocking the build`. **Check:** a finding can still mark the job with a warning, but the build can continue if the other required jobs pass. This changes the pipeline's response, not the finding.
 
-### 5.2 Review the false-positive example from the video
+### 5.2 Review a possible false positive
 
-The original course checkout had a `.gitleaks.toml`; the current default branch no longer includes it. In the recording (about **04:35–07:45**), the instructor temporarily renamed the file, reran the scan (9 findings became 37), then restored it and reran the scan (back to 9). Compare those results and explain why more matches can mean more test data was inspected, not more confirmed exposures. Record the counts and your explanation; do not copy the old exclusions into your pipeline or quote any matched values.
+1. Open your redacted Gitleaks results. If you need more detail, rerun the local scan with `--verbose --redact=100`.
+2. Pick one finding. Record its rule ID and file path, then check whether the match is verified test data, an exposed credential, or needs further review. A file being under `test/` does not by itself make the finding a false positive.
+3. Record your decision and the reason without copying the matched value. If the scan found nothing, record that result; do not add a credential to test it.
 
 ### 5.3 Verify the registry credentials are outside the YAML
 
 1. Open **Settings → CI/CD → Variables** and confirm that `DOCKER_USER` and `DOCKER_PASS` are stored there. Do not display the values.
 2. Check `build_image` in the Pipeline Editor. Its login command should reference the variables by name, with no literal username or token stored in the job. You already did this in Task 1.3, so no second edit is needed.
-3. If a real credential was committed previously, revoke or rotate it. Moving it into CI/CD variables does not remove the old value from Git history. A scanner can miss a real credential, as the recording illustrates.
+3. If a real credential was committed previously, revoke or rotate it. Moving it into CI/CD variables does not remove the old value from Git history. A scan can miss a real credential.
 
-**Screenshot Required:** Your notes on the recorded count comparison and the CI/CD variable names with values hidden.
+**Screenshot Required:** Your redacted triage notes and the CI/CD variable names with values hidden.
 
 ## Task 6: Add njsscan and Semgrep
 
