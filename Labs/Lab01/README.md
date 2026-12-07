@@ -68,7 +68,7 @@ build_image:
      IMAGE_TAG: '1.0'
    ```
 
-2. In GitLab, open **Settings → CI/CD → Variables**. Add `DOCKER_USER` and `DOCKER_PASS` using your Docker Hub username and a token with permission to push to the private repository. Mask and protect the token and use the protected branch. The recording demonstrated literal values first and removed them later; **do not commit any credential values**.
+2. In GitLab, open **Settings → CI/CD → Variables**. Add `DOCKER_USER` and `DOCKER_PASS` using your Docker Hub username and a token with permission to push to the private repository. Mask and protect the token and use the protected branch. **Do not commit any credential values.**
 
 3. Replace only the existing `script:` block under `build_image` with the following `before_script:` and `script:` blocks. Keep `image:` and `services:` above them.
 
@@ -133,7 +133,7 @@ Paste this under the `script:` block of `yarn_test`. Indent `cache:` at the same
 
 ### 3.1 Pull the scanner image
 
-On Ubuntu, enter the original clone and pull the image. This pinned build still accepts the lecture's `detect` command. Newer Gitleaks documentation uses `git` for the same history scan.
+On Ubuntu, enter the original clone and pull the image. This version supports `detect` for scanning Git history. Newer versions use `git` for the same scan.
 
 ```bash
 cd juice-shop
@@ -151,11 +151,11 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path
 ```
 
-**Check:** look for the findings count. This scans Git history, so deleting a value from the current file does not remove it from earlier commits. Your count may differ from the recording.
+**Check:** look for the findings count. This scans Git history, so deleting a value from the current file does not remove it from earlier commits. The count depends on the checkout and its history.
 
-### 3.3 Compare the lecture's verbose output
+### 3.3 Review verbose output
 
-In the same terminal, the lecture adds `--verbose` to show details for each finding, such as the rule ID, file, and line number:
+`--verbose` shows details for each finding, such as the rule ID, file, and line number:
 
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" \
@@ -163,7 +163,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --verbose
 ```
 
-**Lecture comparison only:** this form can also print the matched secret itself. Do not run it on the course clone or any repository that may contain real credentials. Use redaction in the next step.
+**Warning:** this form can also print the matched secret itself. Do not run it on the course clone or any repository that may contain real credentials. Use redaction in the next step.
 
 ### 3.4 Hide matched secret values
 
@@ -212,7 +212,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
   ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --redact=100
 ```
 
-Make it executable. Like the recording, this hook scans the existing history, not just the staged diff:
+Make it executable. This hook scans Git history, so it can flag findings from earlier commits:
 
 ```bash
 chmod +x .git/hooks/pre-commit
@@ -227,7 +227,7 @@ git add README.md
 git commit -m "Check the pre-commit hook"
 ```
 
-**Check:** the hook runs automatically. In the recording it blocked the commit because the history scan still had findings, even though the edit was harmless. Do not push this local exercise. The hook runs on your machine; the GitLab job checks changes independently of it.
+**Check:** the hook runs automatically. If the scan finds a match in Git history, the hook blocks the commit even if the staged edit is harmless. Do not push this local exercise. The hook runs on your machine; the GitLab job checks changes independently of it.
 
 **Screenshot Required:** The Gitleaks CI result and the terminal output from the hook.
 
@@ -282,7 +282,7 @@ njsscan:
     - njsscan .
 ```
 
-**Commit:** `Add the njsscan job`. **Check:** the video shows a weak-hash warning (`node_md5`) even though the job succeeds. Read the log before assuming that a green job means no findings.
+**Commit:** `Add the njsscan job`. **Check:** open the job log and look for the weak-hash warning (`node_md5`). With the default settings, a warning alone does not fail the job. A green job can still have findings.
 
 ### 6.2 Return a nonzero exit for warnings
 
@@ -298,7 +298,7 @@ Replace only `- njsscan .` with `- njsscan --exit-warning .`. Then add `allow_fa
 
 ### 6.3 Add Semgrep in the same test stage
 
-Insert `semgrep` below `njsscan` and above `build_image`. Set the JavaScript rule pack and run `semgrep ci`, as in the lecture. The course repository later updated the image name from `returntocorp/semgrep` to `semgrep/semgrep`.
+Insert `semgrep` below `njsscan` and above `build_image`. Set the JavaScript rule pack and run `semgrep ci`.
 
 ```yaml
 semgrep:
@@ -337,7 +337,7 @@ task6_final_pipeline.png
 
 Submit your screenshots, the final `.gitlab-ci.yml` with variable names only, and a short explanation of the scan results in `Lab1_Solution.pdf` under `Labs/Lab01/`.
 
-> **Compatibility note:** The course starter and example images are old. Node 18 is [end-of-life](https://nodejs.org/en/about/previous-releases). If install or build fails, keep the first error for your instructor. For a Docker connection error, check that your approved runner supports [Docker-in-Docker](https://docs.gitlab.com/ci/docker/docker_in_docker/). Do not add a workaround to the recorded pipeline just to make the run green.
+> **Compatibility note:** The course starter and example images are old. Node 18 is [end-of-life](https://nodejs.org/en/about/previous-releases). If install or build fails, keep the first error for your instructor. For a Docker connection error, check that your approved runner supports [Docker-in-Docker](https://docs.gitlab.com/ci/docker/docker_in_docker/). Report the failure instead of changing the check just to make the pipeline pass.
 
 ## References
 
