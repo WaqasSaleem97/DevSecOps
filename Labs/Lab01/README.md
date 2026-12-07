@@ -252,6 +252,8 @@ gitleaks:
 
 ### 5.2 Review a possible false positive
 
+The starter does not include `.gitleaks.toml`. This file is optional: Gitleaks uses its built-in rules when no custom configuration is supplied. You do not need to create the file or add exclusions for this task.
+
 1. Open your redacted Gitleaks results. If you need more detail, rerun the local scan with `--verbose --redact=100`.
 2. Pick one finding. Record its rule ID and file path, then check whether the match is verified test data, an exposed credential, or needs further review. A file being under `test/` does not by itself make the finding a false positive.
 3. Record your decision and the reason without copying the matched value. If the scan found nothing, record that result; do not add a credential to test it.
