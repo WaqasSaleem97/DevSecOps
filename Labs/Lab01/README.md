@@ -74,7 +74,7 @@ build_image:
 
    ```yaml
      before_script:
-       - printf '%s' "$DOCKER_PASS" | docker login --username "$DOCKER_USER" --password-stdin
+       - echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin
      script:
        - docker build -t "$IMAGE_NAME:$IMAGE_TAG" .
        - docker push "$IMAGE_NAME:$IMAGE_TAG"
