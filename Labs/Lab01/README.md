@@ -27,7 +27,7 @@ For CI changes, use **Build → Pipeline editor** on your lab branch. Paste only
 - [Screenshot Rules](#screenshot-rules)
 - [Task 1: Build the baseline CI pipeline](#task-1-build-the-baseline-ci-pipeline)
   - [Juice Shop compatibility and fallback](#13-prepare-the-legacy-dockerfile)
-- [Task 2: Cache Yarn downloads](#task-2-cache-yarn-downloads)
+- [Task 2: Cache Yarn dependencies](#task-2-cache-yarn-dependencies)
 - [Task 3: Scan locally with Gitleaks](#task-3-scan-locally-with-gitleaks)
 - [Task 4: Add Gitleaks in CI and before a commit](#task-4-add-gitleaks-in-ci-and-before-a-commit)
 - [Task 5: Triage findings and protect CI variables](#task-5-triage-findings-and-protect-ci-variables)
@@ -91,19 +91,15 @@ yarn_test:
 
 ### 1.2 Install dependencies before the test
 
-Under `yarn_test → script`, insert this block **above** `- yarn test`. Do not add another `script:` key:
+In the existing `yarn_test` job, add `- yarn install` above `- yarn test`. Keep the existing `script:` key. It should now read:
 
 ```yaml
-    - |
-      if [ "${JUICE_SHOP_INSTALL_MODE:-dependencies}" != 'placeholder-only' ]; then
-        if [ -f yarn.lock ]; then set -- --frozen-lockfile; else set --; fi
-        yarn install "$@" --ignore-scripts --ignore-optional --non-interactive
-      else
-        echo 'Dependency install skipped; this is a CI wiring check only.'
-      fi
+  script:
+    - yarn install
+    - yarn test
 ```
 
-**Commit:** `Install Yarn dependencies before the test`. **Check:** the download step runs before `yarn test`. Skipping lifecycle scripts keeps this job from building the old Angular frontend. If old packages will not resolve, record the first useful error, then set `JUICE_SHOP_INSTALL_MODE=placeholder-only` in **Settings → CI/CD → Variables** and run a new pipeline. Remove the variable to retry the install. Task 2's writer will be skipped in this fallback mode.
+**Commit:** `Install Yarn dependencies before the test`. **Check:** GitLab runs `yarn install` before `yarn test`, as shown in the recording around 05:48. If the old dependencies fail to install, capture the first error and ask your instructor before continuing to the cache task. A run without the install step does not verify dependency installation.
 
 ### 1.3 Prepare the legacy Dockerfile
 
@@ -183,52 +179,48 @@ FROM bkimminich/juice-shop:v14.5.1
 
 **Screenshot Required:** `task1_clone_and_version.png`, `task1_baseline_pipeline.png`.
 
-## Task 2: Cache Yarn downloads
+## Task 2: Cache Yarn dependencies
 
 ### 2.1 Add the cache writer
 
-Replace the existing `stages` line with `stages: [cache, test, build]`. Between `stages` and `yarn_test`, insert this job flush left:
+Replace the existing `stages` line with `stages: [cache, test, build]`. Between `stages` and `yarn_test`, insert this job. Start `create_cache:` at the left margin:
 
 ```yaml
 create_cache:
   stage: cache
   image: node:18.20.8-bullseye
-  rules:
-    - if: '$JUICE_SHOP_INSTALL_MODE == "placeholder-only"'
-      when: never
-    - when: on_success
+  script:
+    - yarn install
   cache:
     key:
-      files: [package.json, yarn.lock]
-    paths: [.yarn-cache/]
+      files:
+        - yarn.lock
+    paths:
+      - node_modules/
+      - yarn.lock
+      - .yarn
     policy: pull-push
-  script:
-    - |
-      if [ -f yarn.lock ]; then set -- --frozen-lockfile; else set --; fi
-      yarn install "$@" --ignore-scripts --ignore-optional --non-interactive --cache-folder .yarn-cache
 ```
 
-**Commit:** `Add the Yarn cache writer`. **Check:** `create_cache` runs first and logs that it saved the cache. `yarn_test` does not restore it yet. In the recording the cache included `node_modules/`, `yarn.lock`, and `.yarn`; here it holds downloads only. GitLab ignores missing inputs to `cache:key:files` when at least one listed file exists, so `package.json` gives the starter a key even without a tracked lockfile.
+**Commit:** `Add the Yarn cache writer`. **Check:** `create_cache` runs first. Its log shows whether it found an existing cache and whether it created the archive after installation. The starter does not track `yarn.lock`. GitLab uses the [default cache key](https://docs.gitlab.com/ci/yaml/#cachekeyfiles) when that file is absent from the checkout; Yarn creates it during installation. GitLab may warn that `.yarn` does not exist if the install did not create it.
 
 ### 2.2 Restore the cache in the existing test job
 
-Inside `yarn_test`, add these lines at the same indentation as `stage` and `image`, above `script:`:
+Under `yarn_test`, place this block **after** the existing `script:` block. Indent `cache:` the same way as `script:`. Leave `yarn install` and `yarn test` unchanged:
 
 ```yaml
   cache:
     key:
-      files: [package.json, yarn.lock]
-    paths: [.yarn-cache/]
+      files:
+        - yarn.lock
+    paths:
+      - node_modules/
+      - yarn.lock
+      - .yarn
     policy: pull
 ```
 
-In that same job, add `--cache-folder .yarn-cache` to the install command inside the `if`. The updated line is:
-
-```bash
-yarn install "$@" --ignore-scripts --ignore-optional --non-interactive --cache-folder .yarn-cache
-```
-
-Leave `- yarn test` where it is. **Commit:** `Restore the Yarn cache in the test job`. **Check:** the writer still saves the cache and the test job checks/restores the same key. A cache miss may mean the two runners do not share a cache. Compare logs rather than assuming a speedup. If you needed `placeholder-only`, document the skipped cache instead of claiming a hit.
+**Commit:** `Restore the Yarn cache in the test job`. **Check:** `create_cache` can save the cache; `yarn_test` can restore it but does not save it. Compare the matching cache keys and look for the restore message before claiming a cache hit. If the cache is missing, check whether the writer and test job use runners that share a cache.
 
 **Screenshot Required:** `task2_cache_save_restore.png`.
 
@@ -513,7 +505,7 @@ Your final pipeline shows these stages:
 
 | Stage | Jobs |
 | --- | --- |
-| `cache` | `create_cache` (skipped in placeholder-only mode) |
+| `cache` | `create_cache` |
 | `test` | `yarn_test`, `gitleaks`, `njsscan`, `semgrep` |
 | `build` | `build_image` |
 
