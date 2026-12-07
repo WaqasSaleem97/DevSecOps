@@ -1,194 +1,99 @@
 # Lab 1: Application Vulnerability Scanning in GitLab CI
 
-Build the pipeline in your **own private GitLab project**, using the Juice Shop starter. Add one job or setting at a time. After each numbered edit, commit it and check the result before continuing. All code you need is inline below.
-
-Use an instructor-approved Linux Docker runner. The image job requires [TLS Docker-in-Docker](https://docs.gitlab.com/ci/docker/docker_in_docker/); Docker on your Ubuntu machine is only needed for the local exercises. Juice Shop is intentionally insecure: keep it private, do not deploy it, and scan only your authorized copy. Never use real secrets as test data.
-
-## Lab Objective
-
-- Build a GitLab pipeline, add a package cache, and check the result of each change.
-- Compare secret checks on current files, Git history, staged changes, and CI.
-- Keep registry credentials out of the YAML, and compare njsscan and Semgrep findings and exit statuses.
+Build the Juice Shop pipeline in your **own private GitLab project**. Add each job or setting, commit it, and check the result before making the next change. Juice Shop is intentionally vulnerable; do not deploy it or make its image public.
 
 ## Getting Started
-
-Clone the exact course starter:
 
 ```bash
 git clone https://gitlab.com/twn-devsecops-bootcamp/latest/juice-shop/
 ```
 
-Use your own Git workflow to put the **current starter files only** in your own private GitLab repository. Keep the original clone for Task 3; do not mirror the course history or copy its older pipelines. Review the starter before uploading; if GitLab flags a value, verify it with the instructor before proceeding. Do not bypass push protection. The reference checkout is `86c3d40` (Juice Shop `14.5.1`); it has no root `.gitlab-ci.yml` or tracked `yarn.lock`. Start from the default branch, not a finished feature branch. If your project runs Auto DevOps without a CI file, turn it off for this lab.
-
-For CI changes, use **Build → Pipeline editor** on your lab branch. Paste only the indicated block, then **Validate → Validate pipeline** and commit with the given message. Use **Build → Pipelines** to open the run for that commit. If your branch requires a merge request, follow your normal approval process and check the resulting default-branch pipeline. For `Dockerfile` changes, use **Code → Repository** and the Web Editor.
+Use your usual Git workflow to push the starter files to your private GitLab repository. Do not mirror the course's old commits, which can contain credential values. Keep the original clone for the local exercises. In GitLab, use **Build → Pipeline editor** to edit and validate `.gitlab-ci.yml`, then open **Build → Pipelines** to check the run for your commit.
 
 ## Task List
 
-- [Screenshot Rules](#screenshot-rules)
 - [Task 1: Build the baseline CI pipeline](#task-1-build-the-baseline-ci-pipeline)
-  - [Juice Shop compatibility and fallback](#13-prepare-the-legacy-dockerfile)
-- [Task 2: Cache Yarn dependencies](#task-2-cache-yarn-dependencies)
-- [Task 3: Scan locally with Gitleaks](#task-3-scan-locally-with-gitleaks)
-- [Task 4: Add Gitleaks in CI and before a commit](#task-4-add-gitleaks-in-ci-and-before-a-commit)
-- [Task 5: Triage findings and protect CI variables](#task-5-triage-findings-and-protect-ci-variables)
+- [Task 2: Add Yarn caching](#task-2-add-yarn-caching)
+- [Task 3: Run Gitleaks locally](#task-3-run-gitleaks-locally)
+- [Task 4: Add Gitleaks to CI and Git](#task-4-add-gitleaks-to-ci-and-git)
+- [Task 5: Review findings and protect registry credentials](#task-5-review-findings-and-protect-registry-credentials)
 - [Task 6: Add njsscan and Semgrep](#task-6-add-njsscan-and-semgrep)
-- [Final Submission Checklist](#final-submission-checklist)
-
-## Screenshot Rules
-
-**Exam evaluation questions screenshots are not graded.**
-
-1. For terminal steps, show your `YourGitHubUsername@ubuntu` prompt, the command, and its output. For GitLab steps, show the pipeline or job and the address bar; put the terminal beside the browser when practical.
-2. Use only counts, job status, and redacted metadata. Do not submit credential values, flagged lines, or raw scanner reports.
-3. If an old dependency or runner blocks a task, capture the failed or queued job and explain the cause. A skipped job is not a passed check.
-
-### Required Screenshot Filenames
-
-Lab 1 requires these 13 guided-task screenshots. Save them inside `Labs/Lab01/screenshots/`:
-
-```text
-task1_clone_and_version.png
-task1_baseline_pipeline.png
-task2_cache_save_restore.png
-task3_local_secret_scan.png
-task3_history_scan.png
-task4_gitleaks_ci.png
-task4_hook_blocks.png
-task4_hook_allows.png
-task5_triage.png
-task5_ci_variable_metadata.png
-task6_njsscan_warning_policy.png
-task6_semgrep_summary.png
-task6_final_pipeline.png
-```
+- [Screenshot Rules](#screenshot-rules)
 
 ## Task 1: Build the baseline CI pipeline
 
-### 1.1 Run only the Yarn test
+### 1.1 Add the Yarn test job
 
-In the original clone, confirm the starter and its test command before changing anything in GitLab:
+In your GitLab project, open `package.json` and find `scripts.test`. In this starter it prints `running tests...`; it is a placeholder, not a full test suite.
 
-```bash
-cd juice-shop
-git rev-parse --short HEAD
-git ls-files yarn.lock
-git show HEAD:package.json | grep -E '"(version|node|test)"'
-```
-
-In your private GitLab project, create `.gitlab-ci.yml` with just this first job:
+Create `.gitlab-ci.yml` at the repository root with the test job:
 
 ```yaml
-stages: [test]
+stages:
+  - test
 
 yarn_test:
+  image: node:18-bullseye
   stage: test
-  image: node:18.20.8-bullseye
-  script:
-    - yarn test
-```
-
-**Commit:** `Add the Yarn test job`. **Check:** only `yarn_test` runs. The starter prints `running tests...`; this verifies the job wiring, not application test coverage. The Node image is pinned for this legacy exercise; [Node 18 is end-of-life](https://nodejs.org/en/about/previous-releases).
-
-### 1.2 Install dependencies before the test
-
-In the existing `yarn_test` job, add `- yarn install` above `- yarn test`. Keep the existing `script:` key. It should now read:
-
-```yaml
   script:
     - yarn install
     - yarn test
 ```
 
-**Commit:** `Install Yarn dependencies before the test`. **Check:** GitLab runs `yarn install` before `yarn test`, as shown in the recording around 05:48. If the old dependencies fail to install, capture the first error and ask your instructor before continuing to the cache task. A run without the install step does not verify dependency installation.
+**Commit:** `Add the Yarn test job`. **Check:** `yarn_test` installs dependencies, then runs the test command from `package.json`.
 
-### 1.3 Prepare the legacy Dockerfile
+### 1.2 Add the Docker build job
 
-For the recorded **source build**, edit `Dockerfile` in GitLab. Do not change the application code.
-
-1. Make the first five lines read as below. Keep the following `RUN npm install` line and the rest of the installer stage:
-
-   ```dockerfile
-   FROM node:18.20.8-bullseye AS installer
-   COPY . /juice-shop
-   WORKDIR /juice-shop
-   ENV CYPRESS_INSTALL_BINARY=0
-   RUN npm i -g typescript@4.6.4 ts-node@10.9.2
-   ```
-
-2. Replace only the second `FROM` line so both stages use the same Debian family:
-
-   ```dockerfile
-   FROM node:18.20.8-bullseye-slim
-   ```
-
-3. Replace the last line so the runtime starts the JavaScript entry point with Node:
-
-   ```dockerfile
-   CMD ["node", "/juice-shop/build/app.js"]
-   ```
-
-**Commit:** `Pin the legacy Dockerfile runtime and tools`. This compatibility change does not guarantee that all unpinned dependencies will still resolve. For a supported runtime, use a [maintained upstream Juice Shop release](https://github.com/juice-shop/juice-shop/releases/tag/v20.5.0) with its matching Node version, dependencies, and Dockerfile together. Keep any Juice Shop version isolated.
-
-### 1.4 Add a build job without publishing
-
-In `.gitlab-ci.yml`, change `stages: [test]` to `stages: [test, build]`. Append this job flush left after `yarn_test:` and its contents:
+Add `- build` below `- test` in `stages:`. Then append this job after `yarn_test`:
 
 ```yaml
 build_image:
   stage: build
-  image: docker:28.5.2-cli
+  image: docker:24
   services:
-    - name: docker:28.5.2-dind
-      alias: docker
-      variables:
-        HEALTHCHECK_TCP_PORT: '2376'
-  variables:
-    DOCKER_HOST: 'tcp://docker:2376'
-    DOCKER_TLS_CERTDIR: '/certs'
-    DOCKER_TLS_VERIFY: '1'
-    DOCKER_CERT_PATH: '/certs/client'
-  dependencies: []
+    - docker:24-dind
   script:
-    - docker info
-    - |
-      case "${JUICE_SHOP_BUILD_MODE:-source}" in
-        source)
-          local_image="juice-shop-source:$CI_COMMIT_SHORT_SHA"
-          docker build --tag "$local_image" .
-          ;;
-        reference)
-          local_image="juice-shop-reference:$CI_COMMIT_SHORT_SHA"
-          docker build --pull --file Dockerfile.reference --tag "$local_image" .
-          ;;
-        *) echo 'Invalid JUICE_SHOP_BUILD_MODE' >&2; exit 2 ;;
-      esac
-      docker image inspect "$local_image" --format '{{ .Id }}'
+    - docker build -t juice-shop:1.0 .
 ```
 
-**Commit:** `Build and tag the Juice Shop image`. **Check:** `build_image` follows `yarn_test`. Look for a `juice-shop-source` tag and image ID. Nothing is pushed to a registry. If `docker info` fails, check the service alias and ask the runner owner to check TLS and the `/certs/client` volume. The build job does not download artifacts from previous jobs (`dependencies: []`).
+**Commit:** `Build the Juice Shop image`. **Check:** `build_image` runs after `yarn_test`. The final `.` tells Docker to use the repository root as the build context. The job builds the image without starting the application.
 
-### 1.5 Use the reference image only if the source build fails
+### 1.3 Tag and push to a private Docker Hub repository
 
-After capturing the source-build error, create `Dockerfile.reference` at the root of your private GitLab repository:
+1. Create a **private** Docker Hub repository. At the top of `.gitlab-ci.yml`, above `stages:`, add these values. Replace `YOUR_DOCKERHUB_USER` and `YOUR_PRIVATE_REPOSITORY` with your own namespace and repository name.
 
-```dockerfile
-FROM bkimminich/juice-shop:v14.5.1
-```
+   ```yaml
+   variables:
+     IMAGE_NAME: YOUR_DOCKERHUB_USER/YOUR_PRIVATE_REPOSITORY
+     IMAGE_TAG: '1.0'
+   ```
 
-**Commit:** `Add the legacy reference fallback`. Set `JUICE_SHOP_BUILD_MODE=reference` in project variables and start a **new** default-branch pipeline. **Check:** the job logs show `juice-shop-reference` and an image ID. The [prebuilt image](https://hub.docker.com/r/bkimminich/juice-shop/tags?page=2) keeps the lab moving; it does not contain your source changes. The scanners still read your project's own files. Remove this variable to return to source mode.
+2. In GitLab, open **Settings → CI/CD → Variables**. Add `DOCKER_USER` and `DOCKER_PASS` using your Docker Hub username and a token with permission to push to the private repository. Mask and protect the token and use the protected branch. The recording demonstrated literal values first and removed them later; **do not commit any credential values**.
 
-**Screenshot Required:** `task1_clone_and_version.png`, `task1_baseline_pipeline.png`.
+3. Replace only the existing `script:` block under `build_image` with the following `before_script:` and `script:` blocks. Keep `image:` and `services:` above them.
 
-## Task 2: Cache Yarn dependencies
+   ```yaml
+     before_script:
+       - printf '%s' "$DOCKER_PASS" | docker login --username "$DOCKER_USER" --password-stdin
+     script:
+       - docker build -t "$IMAGE_NAME:$IMAGE_TAG" .
+       - docker push "$IMAGE_NAME:$IMAGE_TAG"
+   ```
 
-### 2.1 Add the cache writer
+**Commit:** `Tag and push the image to the private registry`. **Check:** the `build_image` job signs in, builds, and pushes. Verify the tag on your private Docker Hub **Tags** page. A green pipeline at this point only tells you the configured jobs passed. It has not checked the source for secrets or insecure code.
 
-Replace the existing `stages` line with `stages: [cache, test, build]`. Between `stages` and `yarn_test`, insert this job. Start `create_cache:` at the left margin:
+**Screenshot Required:** Starter file or version and the baseline pipeline with both jobs.
+
+## Task 2: Add Yarn caching
+
+### 2.1 Create the cache before the test stage
+
+Insert `- cache` above `- test` in `stages:`. Add this job above `yarn_test`:
 
 ```yaml
 create_cache:
+  image: node:18-bullseye
   stage: cache
-  image: node:18.20.8-bullseye
   script:
     - yarn install
   cache:
@@ -202,11 +107,11 @@ create_cache:
     policy: pull-push
 ```
 
-**Commit:** `Add the Yarn cache writer`. **Check:** `create_cache` runs first. Its log shows whether it found an existing cache and whether it created the archive after installation. The starter does not track `yarn.lock`. GitLab uses the [default cache key](https://docs.gitlab.com/ci/yaml/#cachekeyfiles) when that file is absent from the checkout; Yarn creates it during installation. GitLab may warn that `.yarn` does not exist if the install did not create it.
+**Commit:** `Create the Yarn cache`. **Check:** the cache stage runs first and the job saves the archive after installation. The starter has no tracked `yarn.lock`; when it is missing from the checkout, GitLab uses its [default cache key](https://docs.gitlab.com/ci/yaml/#cachekeyfiles).
 
-### 2.2 Restore the cache in the existing test job
+### 2.2 Restore the cache in `yarn_test`
 
-Under `yarn_test`, place this block **after** the existing `script:` block. Indent `cache:` the same way as `script:`. Leave `yarn install` and `yarn test` unchanged:
+Paste this under the `script:` block of `yarn_test`. Indent `cache:` at the same level as `script:`. Leave both Yarn commands unchanged.
 
 ```yaml
   cache:
@@ -220,341 +125,189 @@ Under `yarn_test`, place this block **after** the existing `script:` block. Inde
     policy: pull
 ```
 
-**Commit:** `Restore the Yarn cache in the test job`. **Check:** `create_cache` can save the cache; `yarn_test` can restore it but does not save it. Compare the matching cache keys and look for the restore message before claiming a cache hit. If the cache is missing, check whether the writer and test job use runners that share a cache.
+**Commit:** `Restore the Yarn cache in the test job`. **Check:** `create_cache` can pull and save the cache; `yarn_test` only pulls it. Look for the save message in the first log and the restore message in the second.
 
-**Screenshot Required:** `task2_cache_save_restore.png`.
+**Screenshot Required:** Cache save and restore messages.
 
-## Task 3: Scan locally with Gitleaks
+## Task 3: Run Gitleaks locally
 
-Use the original clone on Ubuntu. It contains the course history, unlike the private copy. The `dir` and `git` commands replace the recording's older `detect` command.
+### 3.1 Pull the scanner image
 
-### 3.1 Scan the current files
-
-From inside the original `juice-shop` directory:
+On Ubuntu, enter the original clone and pull the image. This pinned build still accepts the lecture's `detect` command. Newer Gitleaks documentation uses `git` for the same history scan.
 
 ```bash
-export GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks:v8.24.2
-docker pull "$GITLEAKS_IMAGE"
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$PWD,target=/repo,readonly" -w /repo \
-  "$GITLEAKS_IMAGE" dir --redact=100 /repo
-printf 'Working-tree exit: %s\n' "$?"
+cd juice-shop
+docker pull ghcr.io/gitleaks/gitleaks:v8.24.2
 ```
 
-**Check:** record the count and exit status. Do not print matched values.
+### 3.2 Scan the mounted repository
 
-### 3.2 Scan Git history
-
-Use the same command with `git` in place of `dir`:
+Pass your absolute project path to Docker. The container sees the checkout under `/path`:
 
 ```bash
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$PWD,target=/repo,readonly" -w /repo \
-  "$GITLEAKS_IMAGE" git --redact=100 /repo
-printf 'History scan exit: %s\n' "$?"
+export PATH_TO_HOST_FOLDER="$PWD"
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PATH_TO_HOST_FOLDER:/path:ro" \
+  ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --redact=100
 ```
 
-**Check:** compare the two scopes and counts. Counts depend on the history and scanner version. A deleted value can remain in a past commit. If a value was exposed, revoke or rotate it before coordinating cleanup with the owner.
+**Check:** note the number of findings. Like the recording, this scan looks at Git history, so removing a value from the current file does not remove it from old commits. Your count may differ from the demonstration because the course history and scanner rules changed.
 
-**Screenshot Required:** `task3_local_secret_scan.png`, `task3_history_scan.png`.
+**Screenshot Required:** Local Gitleaks summary showing the count, not any secret values.
 
-## Task 4: Add Gitleaks in CI and before a commit
+## Task 4: Add Gitleaks to CI and Git
 
-### 4.1 Add one blocking CI job
+### 4.1 Add the CI job
 
-Insert this job flush left immediately above `build_image:`. The runner scans the history available in your **private** project.
+In the Pipeline Editor, insert `gitleaks` above `build_image` at the left margin. Keep it in the existing `test` stage. Clearing the image entrypoint lets the runner execute `script:`.
 
 ```yaml
 gitleaks:
   stage: test
-  allow_failure: false
   image:
     name: ghcr.io/gitleaks/gitleaks:v8.24.2
     entrypoint: ['']
-  variables:
-    GIT_DEPTH: '0'
   script:
-    - git config --global --add safe.directory "$CI_PROJECT_DIR"
-    - gitleaks git --redact=100 .
+    - gitleaks detect --source . --redact=100
 ```
 
-**Commit:** `Add a blocking Gitleaks job`. **Check:** a finding makes the job fail and prevents `build_image` from running. Verify the finding count; a missing image or runner error is not a finding. If your cleaned copy returns zero, note that it passed and use the inert marker in the next step to see a rejection.
+**Commit:** `Add the Gitleaks job`. **Check:** if Gitleaks reports a finding, its nonzero exit stops the build stage. A new private copy has a different history from the course clone, so do not expect the same count. If it passes, record the result; do not add a secret to make it fail.
 
-### 4.2 Create a local test rule and hook
+### 4.2 Create the pre-commit hook
 
-On Ubuntu, from inside your original clone, create a disposable local copy:
+In your local course clone, check the examples in `.git/hooks`:
 
 ```bash
-hook_dir=$(mktemp -d)
-git clone --no-hardlinks --no-tags --single-branch . "$hook_dir/juice-hook"
-cd "$hook_dir/juice-hook"
-git remote remove origin
-git config --local user.name 'DevSecOps Lab'
-git config --local user.email 'student@example.invalid'
-git config --local core.hooksPath .git/hooks
+ls .git/hooks
 ```
 
-Create `.gitleaks.toml` in this scratch copy. The extra rule recognizes only the invented marker; it keeps the normal rule set enabled.
-
-```toml
-[extend]
-useDefault = true
-
-[[rules]]
-id = 'devsecops-lab-marker'
-description = 'Synthetic classroom marker; no service accepts it'
-regex = '''DEMO_ONLY_[A-Z0-9]{12}'''
-keywords = ['DEMO_ONLY_']
-```
-
-Create `.git/hooks/pre-commit` (no `.sample` extension):
+Create `.git/hooks/pre-commit` in your editor. It runs the same scan as Task 3 before Git creates a commit:
 
 ```sh
 #!/bin/sh
-set -eu
-
-root=$(git rev-parse --show-toplevel)
-exec docker run --rm --network none --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$root,target=/repo,readonly" -w /repo \
-  ghcr.io/gitleaks/gitleaks:v8.24.2 git --pre-commit --staged --redact=100 /repo
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$(git rev-parse --show-toplevel):/path:ro" \
+  ghcr.io/gitleaks/gitleaks:v8.24.2 detect --source /path --redact=100
 ```
+
+Make it executable. Like the recording, this hook scans the existing history, not just the staged diff:
 
 ```bash
 chmod +x .git/hooks/pre-commit
 ```
 
-### 4.3 Test the rejection, then make one clean commit
+### 4.3 Observe the hook during a commit
 
-Stage the harmless marker and try to commit:
-
-```bash
-printf '%s%s\n' 'DEMO_ONLY_' 'TESTLAB12345' > lab-marker.txt
-git add -- .gitleaks.toml lab-marker.txt
-git rev-parse --short HEAD
-git commit -m 'Test rejection of a lab marker'
-git rev-parse --short HEAD
-```
-
-**Check:** one finding is reported and `HEAD` is unchanged. Now replace the marker and stage the file again:
+Add a blank line to the local `README.md`, stage only that file, and try to commit:
 
 ```bash
-printf '%s\n' 'No credentials in this file.' > lab-marker.txt
-git add -- lab-marker.txt
-git commit -m 'Commit the clean lab fixture'
-git log -1 --oneline
+git add README.md
+git commit -m "Check the pre-commit hook"
 ```
 
-**Check:** the clean commit appears. The hook checks staged changes, not all history. Hooks such as `pre-commit` and `pre-push` run in your local checkout; server-side hooks such as `pre-receive` run where the push is received. Keep the CI job to give the team a shared check. Do not publish this scratch copy.
+**Check:** the hook runs automatically. In the recording it blocked the commit because the history scan still had findings, even though the edit was harmless. Do not push this local exercise. The hook runs on your machine; the GitLab job checks changes independently of it.
 
-**Screenshot Required:** `task4_gitleaks_ci.png`, `task4_hook_blocks.png`, `task4_hook_allows.png`.
+**Screenshot Required:** The Gitleaks CI result and the terminal output from the hook.
 
-## Task 5: Triage findings and protect CI variables
+## Task 5: Review findings and protect registry credentials
 
-### 5.1 Change one policy line
+### 5.1 Let the pipeline continue during review
 
-Back in GitLab, in the existing `gitleaks` job, change `allow_failure: false` to:
+In GitLab, add this line under the `gitleaks` job, at the same indentation as `stage:`:
 
 ```yaml
   allow_failure: true
 ```
 
-**Commit:** `Make Gitleaks advisory for this training baseline`. **Check:** a finding still gives a warning/nonzero exit, but the build can run. Advisory does not mean safe or clean. Record one private finding's rule ID and why it needs review, without copying the matched value.
+**Commit:** `Keep Gitleaks findings visible without blocking the build`. **Check:** a finding can still mark the job with a warning, but the build can continue if the other required jobs pass. This changes the pipeline's response, not the finding.
 
-### 5.2 Review one synthetic exception locally
+### 5.2 Review the false-positive example from the video
 
-Create two identical, inert files in a fresh scratch directory:
+The original course checkout had a `.gitleaks.toml`; the current default branch no longer includes it. In the recording (about **04:35–07:45**), the instructor temporarily renamed the file, reran the scan (9 findings became 37), then restored it and reran the scan (back to 9). Compare those results and explain why more matches can mean more test data was inspected, not more confirmed exposures. Record the counts and your explanation; do not copy the old exclusions into your pipeline or quote any matched values.
 
-```bash
-triage_dir=$(mktemp -d)
-cd "$triage_dir"
-printf '%s%s\n' 'DEMO_ONLY_' 'TESTLAB12345' > known-fixture.txt
-cp known-fixture.txt positive-control.txt
-```
+### 5.3 Verify the registry credentials are outside the YAML
 
-Use the **same** `.gitleaks.toml` content from Task 4.2 in this scratch directory. Run the first scan:
+1. Open **Settings → CI/CD → Variables** and confirm that `DOCKER_USER` and `DOCKER_PASS` are stored there. Do not display the values.
+2. Check `build_image` in the Pipeline Editor. Its login command should reference the variables by name, with no literal username or token stored in the job. You already did this in Task 1.3, so no second edit is needed.
+3. If a real credential was committed previously, revoke or rotate it. Moving it into CI/CD variables does not remove the old value from Git history. A scanner can miss a real credential, as the recording illustrates.
 
-```bash
-docker run --rm --network none --user "$(id -u):$(id -g)" \
-  --mount "type=bind,source=$PWD,target=/repo,readonly" -w /repo \
-  ghcr.io/gitleaks/gitleaks:v8.24.2 dir --redact=100 /repo
-```
-
-**Check:** two matches. Append this block to that scratch configuration and rerun the same scan:
-
-```toml
-[[rules.allowlists]]
-description = 'Reviewed inert fixture, this lab-only rule only'
-paths = ['''(?:^|/)known-fixture\.txt$''']
-```
-
-**Check:** only `positive-control.txt` still triggers the rule. If both disappear, the exception is too broad. Do not add this exception to the real CI job or exclude all test files. For a real exposure, revoke or rotate the credential; for a missed finding, review the rules and scope instead of treating a clean log as proof.
-
-### 5.3 Move the registry values outside YAML
-
-In GitLab, open **Settings → CI/CD → Variables**. The publish extension reads three names: `DOCKER_USER` (Docker Hub username), `DOCKER_PASS` (scoped write token), and `IMAGE_NAME` (your private `namespace/repository`). Show only the names for the screenshot. Leave `IMAGE_NAME` unset unless you intend to publish to an approved private registry. If you do publish, use a **protected**, **masked and hidden** token where supported, and restrict who can edit the pipeline. Do not add an inline credential even temporarily.
-
-### 5.4 Add the optional private registry push
-
-In `build_image`, append the following block to its existing `script:` list after the build/inspect block. Do not add a separate `script:` key. The existing build job still works without a token.
-
-```yaml
-    - |
-      if [ "${JUICE_SHOP_BUILD_MODE:-source}" = source ] &&
-         [ "${CI_COMMIT_BRANCH:-}" = "$CI_DEFAULT_BRANCH" ] &&
-         [ "${CI_COMMIT_REF_PROTECTED:-false}" = true ] &&
-         [ -n "${IMAGE_NAME:-}" ]; then
-        : "${DOCKER_USER:?Set DOCKER_USER in GitLab variables}"
-        : "${DOCKER_PASS:?Set DOCKER_PASS in GitLab variables}"
-        export DOCKER_CONFIG="$(mktemp -d)"
-        trap 'docker logout >/dev/null 2>&1 || true' EXIT
-        printf '%s' "$DOCKER_PASS" | docker login --username "$DOCKER_USER" --password-stdin
-        docker tag "$local_image" "$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
-        docker push "$IMAGE_NAME:$CI_COMMIT_SHORT_SHA"
-      else
-        echo 'Registry push skipped: requires a source image, protected default branch, and IMAGE_NAME.'
-      fi
-```
-
-**Commit:** `Use protected variables for the optional registry push`. **Check:** a normal lab run with no `IMAGE_NAME` logs `Registry push skipped`. A reference image is never pushed. If you chose to publish from a protected default branch in source mode, verify the commit tag privately. Keep registry access narrow and never publish a deliberately insecure training app to a public repository.
-
-**Screenshot Required:** `task5_triage.png`, `task5_ci_variable_metadata.png`.
+**Screenshot Required:** Your notes on the recorded count comparison and the CI/CD variable names with values hidden.
 
 ## Task 6: Add njsscan and Semgrep
 
-### 6.1 Run njsscan with its default warning policy
+### 6.1 Add njsscan with its default warning behavior
 
-Insert this job above `build_image`. It checks source files, so no application needs to be running. The job prints rule IDs and severities without printing the matched code; the full report stays restricted to project maintainers.
+Insert the following job between `gitleaks` and `build_image`. `before_script` installs the tool; `script` scans the checked-out source:
 
 ```yaml
 njsscan:
   stage: test
-  allow_failure: true
-  image: python:3.12-slim
+  image: python
   before_script:
-    - python -m pip install --no-cache-dir 'njsscan==1.0.2'
+    - pip3 install --upgrade njsscan
   script:
-    - |
-      status=0
-      njsscan --json -o njsscan-report.json . || status=$?
-      python - <<'PY'
-      import json
-      with open('njsscan-report.json', encoding='utf-8') as report:
-          data = json.load(report)
-      for group in ('nodejs', 'templates'):
-          for rule, finding in sorted(data.get(group, {}).items()):
-              print(rule, finding['metadata']['severity'])
-      print('Scanner errors:', len(data.get('errors', [])))
-      PY
-      printf 'njsscan exit: %s\n' "$status"
-      exit "$status"
-  artifacts:
-    access: maintainer
-    when: always
-    expire_in: 1 day
-    paths: [njsscan-report.json]
+    - njsscan .
 ```
 
-**Commit:** `Add njsscan with default warning behavior`. **Check:** on the reference snapshot look for `node_md5 WARNING` and `njsscan exit: 0` if there are no errors. A green job can still have a finding. If it fails to install or does not produce a report, resolve that first.
+**Commit:** `Add the njsscan job`. **Check:** the video shows a weak-hash warning (`node_md5`) even though the job succeeds. Read the log before assuming that a green job means no findings.
 
-### 6.2 Make one change to the njsscan command
+### 6.2 Return a nonzero exit for warnings
 
-Inside the existing `- |` block, replace only the line starting with `njsscan --json` with the following. Keep its existing indentation:
+Replace only `- njsscan .` with `- njsscan --exit-warning .`. Then add `allow_failure: true` at the same indentation as `stage:`. The end of the job should read:
 
-```bash
-njsscan --exit-warning --json -o njsscan-report.json . || status=$?
+```yaml
+  script:
+    - njsscan --exit-warning .
+  allow_failure: true
 ```
 
-**Commit:** `Make njsscan warnings return a nonzero exit`. **Check:** the same warning now produces `njsscan exit: 1`. `allow_failure: true` makes the GitLab job advisory. The recording combined this edit with adding Semgrep; make it a separate commit here so you can see which change affected the result.
+**Commit:** `Show njsscan warnings as an advisory failure`. **Check:** the same warning now returns a nonzero exit. `allow_failure` lets the pipeline continue after the job finishes.
 
-### 6.3 Run Semgrep alongside njsscan
+### 6.3 Add Semgrep in the same test stage
 
-Insert the new job below `njsscan` and above `build_image`. Do not add another stage:
+Insert `semgrep` below `njsscan` and above `build_image`. Set the JavaScript rule pack and run `semgrep ci`, as in the lecture. The course repository later updated the image name from `returntocorp/semgrep` to `semgrep/semgrep`.
 
 ```yaml
 semgrep:
   stage: test
-  allow_failure: true
-  image:
-    name: semgrep/semgrep:1.172.0
-    entrypoint: ['']
+  image: semgrep/semgrep
+  variables:
+    SEMGREP_RULES: p/javascript
   script:
-    - |
-      status=0
-      semgrep scan --disable-version-check --metrics=off --config p/javascript --error \
-        --json --output semgrep-report.json . || status=$?
-      python3 - <<'PY'
-      import json
-      with open('semgrep-report.json', encoding='utf-8') as report:
-          data = json.load(report)
-      print('Findings:', len(data.get('results', [])))
-      print('Scanned files:', len(data.get('paths', {}).get('scanned', [])))
-      print('Reported scanner errors:', len(data.get('errors', [])))
-      PY
-      printf 'Semgrep exit: %s\n' "$status"
-      exit "$status"
-  artifacts:
-    access: maintainer
-    when: always
-    expire_in: 1 day
-    paths: [semgrep-report.json]
+    - semgrep ci
+  allow_failure: true
 ```
 
-**Commit:** `Add the Semgrep JavaScript job`. **Check:** read the findings count and scanned-file count before looking at the job status. `--error` returns a nonzero exit on findings; a rules download or parse error is not proof that the source is clean. The Community Edition command uses the recording's `p/javascript` ruleset without requiring a Semgrep account. The runner needs access to the public rule registry.
+**Commit:** `Add the Semgrep JavaScript scan`. **Check:** compare its finding count and scan coverage with njsscan. Look for skipped or partly analyzed files in the summary. The final pipeline shows `create_cache`, then the test stage (`yarn_test`, `gitleaks`, `njsscan`, and `semgrep`), then `build_image`.
 
-Your final pipeline shows these stages:
+**Screenshot Required:** The njsscan warning result, Semgrep summary, and final pipeline graph.
 
-| Stage | Jobs |
-| --- | --- |
-| `cache` | `create_cache` |
-| `test` | `yarn_test`, `gitleaks`, `njsscan`, `semgrep` |
-| `build` | `build_image` |
+## Screenshot Rules
 
-The test jobs can run in parallel if the runner has capacity. Compare one Semgrep rule ID with the njsscan warning and explain why the scanners need not report the same results. Use the job summary for your evidence, not the raw artifacts.
+**Exam evaluation questions screenshots are not graded.** Save your evidence in `Labs/Lab01/screenshots/` using the names below. Include your `YourGitHubUsername@ubuntu` prompt and the result for terminal steps, and the job and address bar for GitLab steps. Do not include credential values, flagged source lines, or raw scan reports.
 
-### 6.4 Optional: verify a fix on a harmless file
+### Required Screenshot Filenames
 
-In a fresh local scratch directory, create `lab-rule.yml`:
-
-```yaml
-rules:
-  - id: lab-weak-md5
-    languages: [javascript]
-    severity: WARNING
-    message: Use a modern hash for the classroom build-label digest.
-    pattern: $CRYPTO.createHash('md5')
+```text
+task1_clone_and_version.png
+task1_baseline_pipeline.png
+task2_cache_save_restore.png
+task3_local_secret_scan.png
+task4_gitleaks_ci.png
+task4_hook_blocks.png
+task5_triage.png
+task5_ci_variable_metadata.png
+task6_njsscan_warning_policy.png
+task6_semgrep_summary.png
+task6_final_pipeline.png
 ```
 
-Create `lab-digest.js`. This hashes a public label, not a password:
+Submit your screenshots, the final `.gitlab-ci.yml` with variable names only, and a short explanation of the scan results in `Lab1_Solution.pdf` under `Labs/Lab01/`.
 
-```javascript
-const crypto = require('node:crypto');
-crypto.createHash('md5').update('public-build-label').digest('hex');
-```
+> **Compatibility note:** The course starter and example images are old. Node 18 is [end-of-life](https://nodejs.org/en/about/previous-releases). If install or build fails, keep the first error for your instructor. For a Docker connection error, check that your approved runner supports [Docker-in-Docker](https://docs.gitlab.com/ci/docker/docker_in_docker/). Do not add a workaround to the recorded pipeline just to make the run green.
 
-Run the local rule in that directory:
+## References
 
-```bash
-docker pull semgrep/semgrep:1.172.0
-docker run --rm --network none --entrypoint semgrep \
-  --mount "type=bind,source=$PWD,target=/src,readonly" -w /src \
-  semgrep/semgrep:1.172.0 scan --disable-version-check --metrics=off \
-  --config lab-rule.yml --error --no-git-ignore lab-digest.js
-printf 'Semgrep exit: %s\n' "$?"
-```
-
-**Check:** it exits `1`. Change only `md5` to `sha256` in the JavaScript file and rerun. It should exit `0`. This tests the local rule, not the safety of the whole app. Do not commit these exercise files to GitLab.
-
-**Screenshot Required:** `task6_njsscan_warning_policy.png`, `task6_semgrep_summary.png`, `task6_final_pipeline.png`.
-
-## Final Submission Checklist
-
-- [ ] Save `Lab1_Solution.pdf`, `gitlab-ci.final.yml`, and your `screenshots/` in your coursework repository's `Labs/Lab01/` folder.
-- [ ] Include all 13 screenshots or document blockers. State whether you used the source or reference image and whether the cache was restored or skipped.
-- [ ] Explain one Gitleaks finding, the two njsscan exits, and a Semgrep coverage gap. Never submit credentials, full scanner reports, or the application clone.
-
-## Official References
-
-- [Course Juice Shop repository](https://gitlab.com/twn-devsecops-bootcamp/latest/juice-shop/) · [OWASP Juice Shop](https://owasp.org/www-project-juice-shop/)
-- GitLab: [Pipeline Editor](https://docs.gitlab.com/ci/pipeline_editor/), [YAML syntax](https://docs.gitlab.com/ci/yaml/), [caching](https://docs.gitlab.com/ci/caching/), [Docker-in-Docker](https://docs.gitlab.com/ci/docker/docker_in_docker/), and [CI/CD variables](https://docs.gitlab.com/ci/variables/)
-- [Git hooks](https://git-scm.com/docs/githooks), [Gitleaks](https://github.com/gitleaks/gitleaks), [njsscan](https://github.com/ajinabraham/njsscan), and [Semgrep CLI](https://semgrep.dev/docs/cli-reference)
-- [Docker login](https://docs.docker.com/reference/cli/docker/login/) and [Node.js release status](https://nodejs.org/en/about/previous-releases)
+- [Course Juice Shop repository](https://gitlab.com/twn-devsecops-bootcamp/latest/juice-shop/)
+- [GitLab Pipeline Editor](https://docs.gitlab.com/ci/pipeline_editor/) and [GitLab CI/CD variables](https://docs.gitlab.com/ci/variables/)
+- [Gitleaks](https://github.com/gitleaks/gitleaks), [Git hooks](https://git-scm.com/docs/githooks), [njsscan](https://github.com/ajinabraham/njsscan), and [Semgrep CLI](https://semgrep.dev/docs/cli-reference)
