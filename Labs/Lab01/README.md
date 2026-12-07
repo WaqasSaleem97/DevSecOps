@@ -181,7 +181,7 @@ docker run --rm --user "$(id -u):$(id -g)" \
 
 ### 4.1 Add the CI job
 
-In the Pipeline Editor, insert `gitleaks` above `build_image` at the left margin. Keep it in the existing `test` stage. Clearing the image entrypoint lets the runner execute `script:`.
+In the Pipeline Editor, insert `gitleaks` above `build_image` at the left margin. Keep it in the existing `test` stage. Clearing the image entrypoint lets the runner execute `script:`. Use the command as shown only on a lab copy verified to contain no real secrets in its files or history. Otherwise, append `--redact=100` before committing so matched values stay out of the job log.
 
 ```yaml
 gitleaks:
@@ -190,7 +190,7 @@ gitleaks:
     name: ghcr.io/gitleaks/gitleaks:v8.24.2
     entrypoint: ['']
   script:
-    - gitleaks detect --source . --redact=100
+    - gitleaks detect --verbose --source .
 ```
 
 **Commit:** `Add the Gitleaks job`. **Check:** if Gitleaks reports a finding, its nonzero exit stops the build stage. A new private copy has a different history from the course clone, so do not expect the same count. If it passes, record the result; do not add a secret to make it fail.
