@@ -235,9 +235,16 @@ git commit -m "Check the pre-commit hook"
 
 ### 5.1 Let the pipeline continue during review
 
-In GitLab, add this line under the `gitleaks` job, at the same indentation as `stage:`:
+In `.gitlab-ci.yml`, replace the existing `gitleaks` job from Task 4.1 with the full block below. Do not add a second `gitleaks` job. `allow_failure` is at the same indentation as `stage`, `image`, and `script`. If you added `--redact=100` in Task 4.1, keep it on the scan command.
 
 ```yaml
+gitleaks:
+  stage: test
+  image:
+    name: ghcr.io/gitleaks/gitleaks:v8.24.2
+    entrypoint: ['']
+  script:
+    - gitleaks detect --verbose --source .
   allow_failure: true
 ```
 
