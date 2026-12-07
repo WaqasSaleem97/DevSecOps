@@ -22,22 +22,6 @@ Use your own Git workflow to put the **current starter files only** in your own 
 
 For CI changes, use **Build → Pipeline editor** on your lab branch. Paste only the indicated block, then **Validate → Validate pipeline** and commit with the given message. Use **Build → Pipelines** to open the run for that commit. If your branch requires a merge request, follow your normal approval process and check the resulting default-branch pipeline. For `Dockerfile` changes, use **Code → Repository** and the Web Editor.
 
-### How this lab follows the recording
-
-The [course repository](https://gitlab.com/twn-devsecops-bootcamp/latest/juice-shop/) retains the original series of changes. The table shows the order; use the current lab snippets below instead of copying historical YAML. The legacy examples used old image references and inline credential values, which this lab does not reproduce.
-
-| Course commit | What changed | Where you do it |
-| --- | --- | --- |
-| `c68dd3f` | Initial source, before the CI file | Clone the starter |
-| `9895d4b` | First CI file: Yarn test, Docker build, and registry push | Tasks 1.1–1.4; the optional push waits until Task 5 |
-| `bda80de` | Added a cache writer and made the test job restore the cache | Tasks 2.1–2.2 |
-| `f43b079` | Added a blocking Gitleaks CI job | Task 4.1; first try the local commands in Task 3 |
-| `ea213ea` | Switched Gitleaks to advisory mode and removed the inline registry password | Tasks 5.1–5.4 |
-| `1112c62` | Added njsscan with its default warning behavior | Task 6.1 |
-| [`7047b91`](https://gitlab.com/twn-devsecops-bootcamp/latest/juice-shop/-/commit/7047b91fbde10e09d7ff538f0ab1673a39b90c26) | Added `--exit-warning` and Semgrep’s JavaScript scan | Tasks 6.2–6.3 |
-
-The lab stops at that Semgrep checkpoint. Report aggregation, dependency scanning, and deployment are outside this lab. The local Git hook comes from the recording, not from a course commit: Git does not track `.git/hooks/`.
-
 ## Task List
 
 - [Screenshot Rules](#screenshot-rules)
