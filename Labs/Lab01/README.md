@@ -27,6 +27,7 @@ Juice Shop is intentionally insecure. Keep it in a private lab, do not deploy it
 - [Screenshot Rules](#screenshot-rules)
 - [Getting Started](#getting-started)
 - [Task 1: Build the baseline CI pipeline](#task-1-build-the-baseline-ci-pipeline)
+  - [Juice Shop compatibility: Dockerfile edits and fallback settings](#13-apply-the-legacy-compatibility-changes-when-needed)
 - [Task 2: Cache Yarn dependencies](#task-2-cache-yarn-dependencies)
 - [Task 3: Scan locally with Gitleaks](#task-3-scan-locally-with-gitleaks)
 - [Task 4: Add Gitleaks in GitLab and test a pre-commit hook](#task-4-add-gitleaks-in-gitlab-and-test-a-pre-commit-hook)
@@ -193,6 +194,8 @@ build_image:
 Validate and commit as `Add baseline Yarn and image jobs`. **Check:** GitLab shows `yarn_test` before `build_image`. `yarn test` prints `running tests...`; that is the placeholder, not a full test suite. `build_image` should show an image ID and, by default, the `juice-shop-reference` tag. Nothing is pushed to a registry yet. If the Docker connection fails, check the runner, the `docker` service alias, port `2376`, and the TLS volume. If the job queues, check whether the project has a compatible runner and matching tags.
 
 ### 1.3 Apply the legacy compatibility changes when needed
+
+**Juice Shop compatibility:** Use this section for the course's `14.5.1` checkout. The source build pins both Dockerfile stages to the same Debian family and pins the TypeScript helpers. If the source still does not build, the reference image and placeholder test below let you continue the lab; neither proves the source build works.
 
 The jobs already pin Node `18.20.8`; you do not need to downgrade Node on your Ubuntu server. [Node 18 is end-of-life](https://nodejs.org/en/about/previous-releases). Use it only on the isolated lab runner. The Yarn job skips lifecycle scripts and optional packages; the full application build is still a separate job.
 
